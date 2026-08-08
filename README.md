@@ -1,25 +1,29 @@
-# FLTK System Tray App Template
+# TimerTool
 
-A Windows C++17 starter for a native FLTK system-tray application.
+TimerTool is a Windows x64 alarm, timer, and stopwatch tray application built
+with C++20 and FLTK. See [timertool-prompt.md](timertool-prompt.md) for the full
+implementation specification.
 
-Included:
+## Prerequisites
 
-- Embedded multi-resolution application and tray icon
-- Tray menu with Open and Exit actions
-- SQLite database stored in `%LOCALAPPDATA%\SystemTrayAppTemplate\app.db`
-- Settings database summary and reset-data action
-- Per-user `Auto start on boot` setting via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-- High-DPI tray icon loading with a compatibility fallback
+- Windows 10 22H2 or Windows 11
+- Visual Studio 2022 with Desktop development with C++
+- CMake 3.25 or newer
+- Git
+- vcpkg with `VCPKG_ROOT` set to its installation directory
 
-## Build
+FLTK 1.4.5 is fetched from GitHub during configuration. SQLite, Catch2, and
+miniaudio are installed through the vcpkg manifest.
+
+## Configure, Build, and Test
+
+The presets always use the repository's `build` directory and the static x64
+vcpkg triplet.
 
 ```powershell
-cmake -S . -B build
-cmake --build build --config Release
+cmake --preset windows-release
+cmake --build --preset windows-release
+ctest --preset windows-release
 ```
 
-The executable is written to `build\Release\SystemTrayAppTemplate.exe`.
-
-## Adapt it
-
-Rename `SystemTrayAppTemplate`, `kApplicationName`, and `kApplicationId` first. Add your own tables and app behavior to `Database`, then replace the dashboard's placeholder content with your feature UI.
+The Release executable is written to `build\Release\TimerTool.exe`.

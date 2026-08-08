@@ -1,8 +1,8 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
-project(SystemTrayAppTemplate VERSION 1.0.0 LANGUAGES C CXX)
+project(TimerTool VERSION 1.0.0 LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -10,9 +10,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
+    add_compile_options(/Zc:__cplusplus)
 endif()
 
 include(FetchContent)
+include(CTest)
+
+find_package(unofficial-sqlite3 CONFIG REQUIRED)
+
+find_path(MINIAUDIO_INCLUDE_DIR NAMES miniaudio.h REQUIRED)
+add_library(timer_tool_miniaudio INTERFACE)
+target_include_directories(timer_tool_miniaudio INTERFACE "${MINIAUDIO_INCLUDE_DIR}")
+
+if(BUILD_TESTING)
+    find_package(Catch2 3 CONFIG REQUIRED)
+endif()
 
 set(FLTK_BUILD_TEST OFF CACHE BOOL "" FORCE)
 set(FLTK_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -22,32 +34,16 @@ set(FLTK_MSVC_RUNTIME_DLL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     fltk
     GIT_REPOSITORY https://github.com/fltk/fltk.git
-    GIT_TAG release-1.4.2
+    GIT_TAG release-1.4.5
     GIT_SHALLOW TRUE
-)
-FetchContent_Declare(
-    sqlite
-    URL https://www.sqlite.org/2026/sqlite-amalgamation-3530300.zip
 )
 FetchContent_MakeAvailable(fltk)
 
-FetchContent_GetProperties(sqlite)
-if(NOT sqlite_POPULATED)
-    FetchContent_Populate(sqlite)
-endif()
-file(GLOB SQLITE_SOURCES "${sqlite_SOURCE_DIR}/sqlite3.c")
-if(NOT SQLITE_SOURCES)
-    file(GLOB SQLITE_SOURCES "${sqlite_SOURCE_DIR}/*/sqlite3.c")
-endif()
-add_library(sqlite3 STATIC ${SQLITE_SOURCES})
-get_filename_component(SQLITE_INCLUDE_DIR "${SQLITE_SOURCES}" DIRECTORY)
-target_include_directories(sqlite3 PUBLIC "${SQLITE_INCLUDE_DIR}")
-target_compile_definitions(sqlite3 PRIVATE SQLITE_THREADSAFE=1 SQLITE_OMIT_LOAD_EXTENSION)
-
-add_executable(SystemTrayAppTemplate WIN32 src/main.cpp src/app.rc)
-target_link_libraries(SystemTrayAppTemplate PRIVATE
+add_executable(TimerTool WIN32 src/main.cpp src/app.rc)
+target_link_libraries(TimerTool PRIVATE
     fltk::fltk
-    sqlite3
+    unofficial::sqlite3::sqlite3
+    timer_tool_miniaudio
     comctl32
     shell32
     user32
@@ -57,10 +53,14 @@ target_link_libraries(SystemTrayAppTemplate PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(SystemTrayAppTemplate PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(TimerTool PRIVATE /W4 /permissive- /utf-8)
 endif()
 
-set_target_properties(SystemTrayAppTemplate PROPERTIES
-    OUTPUT_NAME "SystemTrayAppTemplate"
-    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:SystemTrayAppTemplate>"
+set_target_properties(TimerTool PROPERTIES
+    OUTPUT_NAME "TimerTool"
+    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:TimerTool>"
 )
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
