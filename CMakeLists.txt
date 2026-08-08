@@ -39,11 +39,24 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(fltk)
 
+add_library(timer_tool_core STATIC
+    src/audio_player.cpp
+    src/command_launcher.cpp
+    src/domain.cpp
+    src/repository.cpp
+)
+target_include_directories(timer_tool_core PUBLIC src)
+target_link_libraries(timer_tool_core PUBLIC
+    unofficial::sqlite3::sqlite3
+    timer_tool_miniaudio
+    shell32
+    ole32
+)
+
 add_executable(TimerTool WIN32 src/main.cpp src/app.rc)
 target_link_libraries(TimerTool PRIVATE
     fltk::fltk
-    unofficial::sqlite3::sqlite3
-    timer_tool_miniaudio
+    timer_tool_core
     comctl32
     shell32
     user32
@@ -53,6 +66,7 @@ target_link_libraries(TimerTool PRIVATE
 )
 
 if(MSVC)
+    target_compile_options(timer_tool_core PRIVATE /W4 /permissive- /utf-8)
     target_compile_options(TimerTool PRIVATE /W4 /permissive- /utf-8)
 endif()
 
