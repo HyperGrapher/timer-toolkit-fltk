@@ -148,6 +148,12 @@ void styleButton(Fl_Button* button, Fl_Color color = kPanel) {
     button->labelsize(12);
 }
 
+void styleCardButton(Fl_Button* button) {
+    styleButton(button, kPanelHover);
+    button->box(FL_THIN_UP_BOX);
+    button->selection_color(kAccent);
+}
+
 Fl_Box* addLabel(int x, int y, int width, int height, const std::string& text, int size = 12,
                  Fl_Color color = kText, Fl_Font font = FL_HELVETICA) {
     auto* label = new Fl_Box(x, y, width, height);
@@ -505,7 +511,8 @@ private:
 };
 
 int MainWindow::handle(int event) {
-    if (event == FL_PUSH && Fl::event_y() < kHeaderHeight && Fl::event_button() == FL_LEFT_MOUSE) {
+    if (event == FL_PUSH && Fl::event_y() < kHeaderHeight && Fl::event_x() < 396 &&
+        Fl::event_button() == FL_LEFT_MOUSE) {
         isDragging_ = true;
         dragOffsetX_ = Fl::event_x_root() - x();
         dragOffsetY_ = Fl::event_y_root() - y();
@@ -646,46 +653,46 @@ void App::buildTimerTab() {
 
     timerEditorGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     timerEditorGroup_->hide();
-    addPanel(12, 62, 436, 108);
+    addPanel(12, 62, 436, 116);
     addLabel(24, 68, 410, 16, "TIMER DETAILS", 10, kMuted, FL_HELVETICA_BOLD);
     addLabel(24, 88, 54, 28, "Name", 11, kText);
     timerName_ = new Fl_Input(82, 86, 352, 30);
-    timerHours_ = new TimeSpinner(24, 134, 122, 30);
-    timerMinutes_ = new TimeSpinner(169, 134, 122, 30);
-    timerSeconds_ = new TimeSpinner(312, 134, 122, 30);
+    timerHours_ = new TimeSpinner(24, 142, 122, 30);
+    timerMinutes_ = new TimeSpinner(169, 142, 122, 30);
+    timerSeconds_ = new TimeSpinner(312, 142, 122, 30);
     timerHours_->range(0, 99);
     timerMinutes_->range(0, 59);
     timerSeconds_->range(0, 59);
-    addLabel(24, 116, 122, 17, "Hours", 9, kMuted);
-    addLabel(169, 116, 122, 17, "Minutes", 9, kMuted);
-    addLabel(312, 116, 122, 17, "Seconds", 9, kMuted);
+    addLabel(24, 124, 122, 17, "Hours", 9, kMuted);
+    addLabel(169, 124, 122, 17, "Minutes", 9, kMuted);
+    addLabel(312, 124, 122, 17, "Seconds", 9, kMuted);
 
-    addPanel(12, 178, 436, 84);
-    addLabel(24, 184, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
-    timerSound_ = new Fl_Input(24, 204, 282, 30);
-    auto* browseSound = new Fl_Button(314, 204, 56, 30, "...");
-    auto* previewSound = new Fl_Button(378, 204, 56, 30, "Play");
-    styleButton(browseSound);
-    styleButton(previewSound);
+    addPanel(12, 186, 436, 82);
+    addLabel(24, 192, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
+    timerSound_ = new Fl_Input(24, 210, 282, 28);
+    auto* browseSound = new Fl_Button(314, 210, 56, 28, "...");
+    auto* previewSound = new Fl_Button(378, 210, 56, 28, "Play");
+    styleCardButton(browseSound);
+    styleCardButton(previewSound);
     browseSound->callback(browseTimerSoundCallback, this);
     previewSound->callback(previewTimerSoundCallback, this);
-    auto* defaultSound = new Fl_Button(202, 236, 112, 24, "Use default");
-    auto* noSound = new Fl_Button(322, 236, 112, 24, "No sound");
-    styleButton(defaultSound);
-    styleButton(noSound);
+    auto* defaultSound = new Fl_Button(202, 240, 112, 24, "Use default");
+    auto* noSound = new Fl_Button(322, 240, 112, 24, "No sound");
+    styleCardButton(defaultSound);
+    styleCardButton(noSound);
     defaultSound->callback(defaultTimerSoundCallback, this);
     noSound->callback(noTimerSoundCallback, this);
-    addPanel(12, 266, 436, 202);
-    addLabel(24, 272, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
-    timerCommandEnabled_ = new Fl_Check_Button(24, 290, 260, 26, "Run command on completion");
+    addPanel(12, 276, 436, 224);
+    addLabel(24, 282, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
+    timerCommandEnabled_ = new Fl_Check_Button(24, 300, 260, 26, "Run command on completion");
     timerCommandEnabled_->color(kPanel);
     timerCommandEnabled_->callback(commandToggleCallback, this);
-    timerCommandHint_ = addLabel(42, 324, 376, 34,
+    timerCommandHint_ = addLabel(42, 336, 376, 34,
                                  "Enable this option to launch an executable or script when the timer finishes.",
                                  10, kMuted);
-    timerCommandFields_ = new Fl_Group(12, 316, 436, 146);
-    timerCommandTarget_ = new Fl_Input(104, 320, 274, 28, "Target");
-    auto* browseCommand = new Fl_Button(386, 320, 48, 28, "...");
+    timerCommandFields_ = new Fl_Group(12, 326, 436, 140);
+    timerCommandTarget_ = new Fl_Input(104, 332, 274, 28, "Target");
+    auto* browseCommand = new Fl_Button(386, 332, 48, 28, "...");
     styleButton(browseCommand);
     browseCommand->callback([](Fl_Widget*, void* data) {
         auto* app = static_cast<App*>(data);
@@ -696,13 +703,13 @@ void App::buildTimerTab() {
         if (chooser.show() == 0) app->timerCommandTarget_->value(chooser.filename());
         app->isDialogOpen_ = false;
     }, this);
-    timerCommandArguments_ = new Fl_Input(104, 356, 330, 28, "Arguments");
-    timerCommandWorkingDirectory_ = new Fl_Input(104, 392, 330, 28, "Working dir");
-    timerCommandVisible_ = new Fl_Check_Button(24, 428, 280, 26, "Show launched program window");
+    timerCommandArguments_ = new Fl_Input(104, 368, 330, 28, "Arguments");
+    timerCommandWorkingDirectory_ = new Fl_Input(104, 404, 330, 28, "Working dir");
+    timerCommandVisible_ = new Fl_Check_Button(24, 440, 280, 26, "Show launched program window");
     timerCommandVisible_->color(kPanel);
     timerCommandFields_->end();
-    auto* cancel = new Fl_Button(16, 504, 204, 40, "Cancel");
-    auto* save = new Fl_Button(240, 504, 204, 40, "Save and start");
+    auto* cancel = new Fl_Button(16, 510, 204, 38, "Cancel");
+    auto* save = new Fl_Button(240, 510, 204, 38, "Save and start");
     styleButton(cancel);
     styleButton(save, kAccent);
     cancel->callback(cancelTimerCallback, this);
@@ -726,69 +733,69 @@ void App::buildAlarmTab() {
 
     alarmEditorGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     alarmEditorGroup_->hide();
-    addPanel(12, 60, 436, 90);
-    addLabel(24, 64, 410, 16, "ALARM DETAILS", 10, kMuted, FL_HELVETICA_BOLD);
-    addLabel(24, 82, 54, 28, "Name", 11, kText);
-    alarmName_ = new Fl_Input(82, 80, 352, 28);
-    alarmHours_ = new TimeSpinner(24, 118, 122, 28);
-    alarmMinutes_ = new TimeSpinner(169, 118, 122, 28);
-    alarmSeconds_ = new TimeSpinner(312, 118, 122, 28);
+    addPanel(12, 62, 436, 116);
+    addLabel(24, 68, 410, 16, "ALARM DETAILS", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 88, 54, 28, "Name", 11, kText);
+    alarmName_ = new Fl_Input(82, 86, 352, 30);
+    alarmHours_ = new TimeSpinner(24, 142, 122, 30);
+    alarmMinutes_ = new TimeSpinner(169, 142, 122, 30);
+    alarmSeconds_ = new TimeSpinner(312, 142, 122, 30);
     alarmHours_->range(0, 23);
     alarmMinutes_->range(0, 59);
     alarmSeconds_->range(0, 59);
-    addLabel(24, 102, 122, 16, "Hours", 9, kMuted);
-    addLabel(169, 102, 122, 16, "Minutes", 9, kMuted);
-    addLabel(312, 102, 122, 16, "Seconds", 9, kMuted);
+    addLabel(24, 124, 122, 17, "Hours", 9, kMuted);
+    addLabel(169, 124, 122, 17, "Minutes", 9, kMuted);
+    addLabel(312, 124, 122, 17, "Seconds", 9, kMuted);
 
-    addPanel(12, 156, 436, 92);
-    addLabel(24, 162, 410, 16, "SCHEDULE", 10, kMuted, FL_HELVETICA_BOLD);
-    alarmMode_ = new Fl_Choice(24, 180, 410, 28);
+    addPanel(12, 186, 436, 88);
+    addLabel(24, 192, 410, 16, "SCHEDULE", 10, kMuted, FL_HELVETICA_BOLD);
+    alarmMode_ = new Fl_Choice(24, 210, 410, 28);
     alarmMode_->add("Next occurrence|Specific date|Selected weekdays");
     alarmMode_->value(0);
     alarmMode_->callback(alarmModeCallback, this);
-    alarmDateFields_ = new Fl_Group(12, 210, 436, 36);
-    addLabel(24, 212, 98, 26, "Date  Y / M / D", 9, kMuted);
-    alarmYear_ = new TimeSpinner(126, 212, 96, 28);
-    alarmMonth_ = new TimeSpinner(232, 212, 92, 28);
-    alarmDay_ = new TimeSpinner(334, 212, 100, 28);
+    alarmDateFields_ = new Fl_Group(12, 240, 436, 32);
+    addLabel(24, 240, 98, 26, "Date  Y / M / D", 9, kMuted);
+    alarmYear_ = new TimeSpinner(126, 240, 96, 28);
+    alarmMonth_ = new TimeSpinner(232, 240, 92, 28);
+    alarmDay_ = new TimeSpinner(334, 240, 100, 28);
     alarmYear_->range(2020, 2200);
     alarmMonth_->range(1, 12);
     alarmDay_->range(1, 31);
     alarmDateFields_->end();
-    alarmWeekdayFields_ = new Fl_Group(12, 210, 436, 36);
+    alarmWeekdayFields_ = new Fl_Group(12, 240, 436, 32);
     constexpr std::array<const char*, 7> days{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     for (int index = 0; index < 7; ++index) {
-        alarmWeekdays_[index] = new Fl_Check_Button(18 + index * 60, 214, 58, 24, days[index]);
+        alarmWeekdays_[index] = new Fl_Check_Button(18 + index * 60, 242, 58, 24, days[index]);
         alarmWeekdays_[index]->color(kPanel);
     }
     alarmWeekdayFields_->end();
 
-    addPanel(12, 254, 436, 82);
-    addLabel(24, 260, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
-    alarmSound_ = new Fl_Input(24, 278, 282, 28);
-    auto* browseSound = new Fl_Button(314, 278, 56, 28, "...");
-    auto* previewSound = new Fl_Button(378, 278, 56, 28, "Play");
-    styleButton(browseSound);
-    styleButton(previewSound);
+    addPanel(12, 282, 436, 82);
+    addLabel(24, 288, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
+    alarmSound_ = new Fl_Input(24, 306, 282, 28);
+    auto* browseSound = new Fl_Button(314, 306, 56, 28, "...");
+    auto* previewSound = new Fl_Button(378, 306, 56, 28, "Play");
+    styleCardButton(browseSound);
+    styleCardButton(previewSound);
     browseSound->callback(browseAlarmSoundCallback, this);
     previewSound->callback(previewAlarmSoundCallback, this);
-    auto* defaultSound = new Fl_Button(202, 308, 112, 24, "Use default");
-    auto* noSound = new Fl_Button(322, 308, 112, 24, "No sound");
-    styleButton(defaultSound);
-    styleButton(noSound);
+    auto* defaultSound = new Fl_Button(202, 336, 112, 24, "Use default");
+    auto* noSound = new Fl_Button(322, 336, 112, 24, "No sound");
+    styleCardButton(defaultSound);
+    styleCardButton(noSound);
     defaultSound->callback(defaultAlarmSoundCallback, this);
     noSound->callback(noAlarmSoundCallback, this);
-    addPanel(12, 342, 436, 158);
-    addLabel(24, 348, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
-    alarmCommandEnabled_ = new Fl_Check_Button(24, 366, 260, 24, "Run command on completion");
+    addPanel(12, 372, 436, 144);
+    addLabel(24, 378, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
+    alarmCommandEnabled_ = new Fl_Check_Button(24, 396, 260, 24, "Run command on completion");
     alarmCommandEnabled_->color(kPanel);
     alarmCommandEnabled_->callback(commandToggleCallback, this);
-    alarmCommandHint_ = addLabel(42, 398, 376, 34,
+    alarmCommandHint_ = addLabel(42, 426, 376, 34,
                                  "Enable this option to launch an executable or script when the alarm fires.",
                                  10, kMuted);
-    alarmCommandFields_ = new Fl_Group(12, 390, 436, 110);
-    alarmCommandTarget_ = new Fl_Input(104, 392, 274, 24, "Target");
-    auto* browseCommand = new Fl_Button(386, 392, 48, 24, "...");
+    alarmCommandFields_ = new Fl_Group(12, 418, 436, 96);
+    alarmCommandTarget_ = new Fl_Input(104, 420, 274, 22, "Target");
+    auto* browseCommand = new Fl_Button(386, 420, 48, 22, "...");
     styleButton(browseCommand);
     browseCommand->callback([](Fl_Widget*, void* data) {
         auto* app = static_cast<App*>(data);
@@ -799,13 +806,13 @@ void App::buildAlarmTab() {
         if (chooser.show() == 0) app->alarmCommandTarget_->value(chooser.filename());
         app->isDialogOpen_ = false;
     }, this);
-    alarmCommandArguments_ = new Fl_Input(104, 420, 330, 24, "Arguments");
-    alarmCommandWorkingDirectory_ = new Fl_Input(104, 448, 330, 24, "Working dir");
-    alarmCommandVisible_ = new Fl_Check_Button(24, 474, 280, 24, "Show launched program window");
+    alarmCommandArguments_ = new Fl_Input(104, 444, 330, 22, "Arguments");
+    alarmCommandWorkingDirectory_ = new Fl_Input(104, 468, 330, 22, "Working dir");
+    alarmCommandVisible_ = new Fl_Check_Button(24, 492, 280, 22, "Show launched program window");
     alarmCommandVisible_->color(kPanel);
     alarmCommandFields_->end();
-    auto* cancel = new Fl_Button(16, 504, 204, 40, "Cancel");
-    auto* save = new Fl_Button(240, 504, 204, 40, "Save and enable");
+    auto* cancel = new Fl_Button(16, 520, 204, 32, "Cancel");
+    auto* save = new Fl_Button(240, 520, 204, 32, "Save and enable");
     styleButton(cancel);
     styleButton(save, kAccent);
     cancel->callback(cancelAlarmCallback, this);
