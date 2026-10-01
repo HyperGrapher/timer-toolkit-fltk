@@ -13,10 +13,10 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Native_File_Chooser.H>
-#include <FL/Fl_Progress.H>
 #include <FL/Fl_Scroll.H>
 #include <FL/Fl_Spinner.H>
 #include <FL/Fl_Value_Slider.H>
+#include <FL/Fl_Widget.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 #include <FL/platform.H>
@@ -57,15 +57,28 @@ constexpr int kHeaderHeight = 54;
 constexpr int kNavigationHeight = 60;
 constexpr int kContentBottom = kWindowHeight - kNavigationHeight;
 
-const Fl_Color kBackground = fl_rgb_color(18, 24, 33);
-const Fl_Color kPanel = fl_rgb_color(29, 38, 50);
-const Fl_Color kPanelHover = fl_rgb_color(40, 52, 68);
-const Fl_Color kText = fl_rgb_color(235, 240, 247);
-const Fl_Color kMuted = fl_rgb_color(147, 160, 176);
-const Fl_Color kAccent = fl_rgb_color(55, 183, 158);
-const Fl_Color kDanger = fl_rgb_color(174, 65, 76);
-const Fl_Color kInputBackground = fl_rgb_color(247, 249, 252);
-const Fl_Color kInputText = fl_rgb_color(24, 31, 42);
+constexpr Fl_Font kDisplayFont = FL_FREE_FONT;
+constexpr Fl_Font kDisplayBoldFont = FL_FREE_FONT + 1;
+constexpr Fl_Font kInterfaceFont = FL_FREE_FONT + 2;
+constexpr Fl_Font kInterfaceBoldFont = FL_FREE_FONT + 3;
+
+const Fl_Color kBackground = fl_rgb_color(21, 23, 19);
+const Fl_Color kPanel = fl_rgb_color(32, 35, 30);
+const Fl_Color kPanelHover = fl_rgb_color(48, 52, 45);
+const Fl_Color kText = fl_rgb_color(241, 238, 230);
+const Fl_Color kMuted = fl_rgb_color(162, 169, 159);
+const Fl_Color kRule = fl_rgb_color(68, 74, 66);
+const Fl_Color kAccent = fl_rgb_color(45, 111, 168);
+const Fl_Color kPaused = fl_rgb_color(217, 154, 43);
+const Fl_Color kCompleted = fl_rgb_color(132, 141, 133);
+const Fl_Color kDanger = fl_rgb_color(225, 95, 84);
+const Fl_Color kWarningBackground = fl_rgb_color(61, 33, 31);
+const Fl_Color kInputBackground = fl_rgb_color(16, 18, 15);
+const Fl_Color kInputText = kText;
+const Fl_Color kCompletionBackground = fl_rgb_color(8, 9, 7);
+const Fl_Color kCompletionText = fl_rgb_color(246, 240, 228);
+const Fl_Color kCompletionMuted = fl_rgb_color(177, 181, 172);
+const Fl_Color kCompletionSignal = fl_rgb_color(224, 82, 45);
 
 class App;
 App* gApplication = nullptr;
@@ -141,21 +154,26 @@ bool isAutoStartEnabled() {
 }
 
 void styleButton(Fl_Button* button, Fl_Color color = kPanel) {
-    button->box(FL_FLAT_BOX);
-    button->color(color);
-    button->selection_color(kPanelHover);
-    button->labelcolor(kText);
+    button->box(FL_BORDER_BOX);
+    if (color == kDanger) {
+        button->color(kPanel);
+        button->selection_color(kWarningBackground);
+        button->labelcolor(kDanger);
+    } else {
+        button->color(color);
+        button->selection_color(color == kAccent ? fl_darker(kAccent) : kPanelHover);
+        button->labelcolor(color == kAccent ? FL_WHITE : kText);
+    }
+    button->labelfont(kInterfaceFont);
     button->labelsize(12);
 }
 
 void styleCardButton(Fl_Button* button) {
-    styleButton(button, kPanelHover);
-    button->box(FL_THIN_UP_BOX);
-    button->selection_color(kAccent);
+    styleButton(button, kPanel);
 }
 
 Fl_Box* addLabel(int x, int y, int width, int height, const std::string& text, int size = 12,
-                 Fl_Color color = kText, Fl_Font font = FL_HELVETICA) {
+                 Fl_Color color = kText, Fl_Font font = kInterfaceFont) {
     auto* label = new Fl_Box(x, y, width, height);
     label->copy_label(text.c_str());
     label->box(FL_NO_BOX);
@@ -168,9 +186,16 @@ Fl_Box* addLabel(int x, int y, int width, int height, const std::string& text, i
 
 Fl_Box* addPanel(int x, int y, int width, int height) {
     auto* panel = new Fl_Box(x, y, width, height);
-    panel->box(FL_FLAT_BOX);
+    panel->box(FL_BORDER_BOX);
     panel->color(kPanel);
     return panel;
+}
+
+Fl_Box* addRule(int x, int y, int width, Fl_Color color = kRule) {
+    auto* rule = new Fl_Box(x, y, width, 1);
+    rule->box(FL_FLAT_BOX);
+    rule->color(color);
+    return rule;
 }
 
 void styleFormControls(Fl_Group& group) {
@@ -182,17 +207,20 @@ void styleFormControls(Fl_Group& group) {
             input->cursor_color(kInputText);
             input->selection_color(kAccent);
             input->textsize(13);
+            input->textfont(kInterfaceFont);
         }
         if (auto* spinner = dynamic_cast<Fl_Spinner*>(widget)) {
             spinner->color(kInputBackground);
             spinner->textcolor(kInputText);
             spinner->selection_color(kAccent);
+            spinner->textfont(kInterfaceFont);
         }
         if (auto* choice = dynamic_cast<Fl_Choice*>(widget)) {
             choice->color(kInputBackground);
             choice->textcolor(kInputText);
             choice->selection_color(kAccent);
             choice->textsize(13);
+            choice->textfont(kInterfaceFont);
         }
         if (auto* childGroup = dynamic_cast<Fl_Group*>(widget)) {
             styleFormControls(*childGroup);
@@ -219,6 +247,62 @@ public:
             }
         }
         return Fl_Spinner::handle(event);
+    }
+};
+
+class CountdownRail final : public Fl_Widget {
+public:
+    CountdownRail(int x, int y, int width, int height, std::int64_t durationSeconds,
+                  std::int64_t remainingSeconds, TimerState state)
+        : Fl_Widget(x, y, width, height), durationSeconds_(std::max<std::int64_t>(1, durationSeconds)),
+          remainingSeconds_(std::max<std::int64_t>(0, remainingSeconds)), state_(state) {}
+
+    void update(std::int64_t remainingSeconds, TimerState state) {
+        remainingSeconds_ = std::max<std::int64_t>(0, remainingSeconds);
+        state_ = state;
+        redraw();
+    }
+
+private:
+    std::int64_t durationSeconds_;
+    std::int64_t remainingSeconds_;
+    TimerState state_;
+
+    void draw() override {
+        const int railY = y() + h() / 2;
+        fl_color(kRule);
+        fl_rectf(x(), railY, w(), 2);
+
+        if (state_ == TimerState::completed) {
+            fl_color(kCompleted);
+            fl_rectf(x(), railY - 2, 6, 6);
+            return;
+        }
+
+        const Fl_Color stateColor = state_ == TimerState::paused ? kPaused : kAccent;
+        if (remainingSeconds_ <= 60) {
+            constexpr int kTickCount = 12;
+            constexpr int kGap = 4;
+            const int tickWidth = std::max(2, (w() - (kTickCount - 1) * kGap) / kTickCount);
+            const int activeTicks = static_cast<int>((remainingSeconds_ + 4) / 5);
+            for (int index = 0; index < kTickCount; ++index) {
+                fl_color(index < activeTicks ? stateColor : kRule);
+                const int tickX = x() + index * (tickWidth + kGap);
+                fl_rectf(tickX, railY - 2, tickWidth, index < activeTicks ? 6 : 3);
+            }
+            return;
+        }
+
+        const int remainingWidth = std::clamp(
+            static_cast<int>((remainingSeconds_ * static_cast<std::int64_t>(w())) / durationSeconds_), 0, w());
+        fl_color(stateColor);
+        if (state_ == TimerState::paused) {
+            for (int offset = 0; offset < remainingWidth; offset += 10) {
+                fl_rectf(x() + offset, railY - 1, std::min(6, remainingWidth - offset), 4);
+            }
+            return;
+        }
+        fl_rectf(x(), railY - 1, remainingWidth, 4);
     }
 };
 
@@ -253,7 +337,7 @@ struct ItemAction {
 struct TimerCardView {
     std::int64_t id{};
     Fl_Box* remainingTime{};
-    Fl_Progress* progress{};
+    CountdownRail* progress{};
 };
 
 struct AlarmCardView {
@@ -338,10 +422,13 @@ private:
     Fl_Box* tabTitle_{};
     std::array<Fl_Group*, 4> tabs_{};
     std::array<Fl_Button*, 4> navigationButtons_{};
+    std::array<Fl_Box*, 4> navigationIndicators_{};
     int activeTab_{};
 
     Fl_Group* timerListGroup_{};
     Fl_Group* timerEditorGroup_{};
+    Fl_Box* timerCount_{};
+    Fl_Button* newTimerButton_{};
     Fl_Scroll* timerScroll_{};
     std::vector<std::unique_ptr<ItemAction>> timerActions_;
     std::vector<TimerCardView> timerCardViews_;
@@ -361,6 +448,8 @@ private:
 
     Fl_Group* alarmListGroup_{};
     Fl_Group* alarmEditorGroup_{};
+    Fl_Box* alarmCount_{};
+    Fl_Button* newAlarmButton_{};
     Fl_Scroll* alarmScroll_{};
     std::vector<std::unique_ptr<ItemAction>> alarmActions_;
     std::vector<AlarmCardView> alarmCardViews_;
@@ -386,6 +475,9 @@ private:
     Fl_Box* alarmCommandHint_{};
 
     Fl_Box* stopwatchDisplay_{};
+    Fl_Box* stopwatchCentiseconds_{};
+    Fl_Box* stopwatchState_{};
+    Fl_Box* stopwatchRail_{};
     Fl_Button* stopwatchStartPause_{};
     Fl_Browser* lapList_{};
     bool isStopwatchRunning_{};
@@ -400,8 +492,10 @@ private:
 
     Fl_Double_Window* completionWindow_{};
     Fl_Box* completionType_{};
+    Fl_Box* completionHeadline_{};
     Fl_Box* completionName_{};
     Fl_Box* completionQueue_{};
+    Fl_Box* completionErrorBand_{};
     Fl_Box* completionError_{};
     std::chrono::steady_clock::time_point completionAudioStartedAt_{};
     bool isCompletionAudioActive_{};
@@ -600,9 +694,14 @@ void App::initializeSettings() {
 }
 
 void App::buildUi() {
+    Fl::set_font(kDisplayFont, "Bahnschrift SemiCondensed");
+    Fl::set_font(kDisplayBoldFont, "Bahnschrift SemiBold SemiConden");
+    Fl::set_font(kInterfaceFont, "Segoe UI");
+    Fl::set_font(kInterfaceBoldFont, "Segoe UI Semibold");
     Fl::scheme("gtk+");
-    Fl::background(18, 24, 33);
-    Fl::foreground(235, 240, 247);
+    Fl::background(21, 23, 19);
+    Fl::foreground(241, 238, 230);
+    Fl::visible_focus(1);
     mainWindow_ = new MainWindow(*this);
     mainWindow_->label("TimerTool");
     mainWindow_->border(0);
@@ -612,9 +711,12 @@ void App::buildUi() {
     auto* header = new Fl_Box(0, 0, kWindowWidth, kHeaderHeight);
     header->box(FL_FLAT_BOX);
     header->color(kPanel);
-    tabTitle_ = addLabel(18, 0, 330, kHeaderHeight, "Timer", 18, kText, FL_HELVETICA_BOLD);
-    auto* hideButton = new Fl_Button(404, 10, 38, 34, "_");
-    styleButton(hideButton, kPanelHover);
+    auto* applicationName = addLabel(18, 0, 102, kHeaderHeight, "TIMERTOOL", 10, kMuted, kInterfaceBoldFont);
+    applicationName->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    tabTitle_ = addLabel(124, 0, 212, kHeaderHeight, "Timer", 18, kText, kInterfaceBoldFont);
+    tabTitle_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+    auto* hideButton = new Fl_Button(404, 10, 38, 34, "\xE2\x80\x94");
+    styleButton(hideButton, kPanel);
     hideButton->tooltip("Hide to tray");
     hideButton->callback([](Fl_Widget*, void* data) { static_cast<App*>(data)->hide(); }, this);
 
@@ -627,8 +729,16 @@ void App::buildUi() {
     for (int index = 0; index < 4; ++index) {
         auto* button = new Fl_Button(index * 115, kContentBottom, 115, kNavigationHeight, labels[index]);
         styleButton(button);
+        button->box(FL_FLAT_BOX);
+        button->labelsize(11);
+        button->clear_visible_focus();
         button->callback(navigationCallback, this);
         navigationButtons_[index] = button;
+        auto* indicator = new Fl_Box(index * 115 + 28, kContentBottom, 59, 3);
+        indicator->box(FL_FLAT_BOX);
+        indicator->color(kText);
+        indicator->hide();
+        navigationIndicators_[index] = indicator;
     }
     mainWindow_->end();
     styleFormControls(*mainWindow_);
@@ -642,11 +752,13 @@ void App::buildUi() {
 void App::buildTimerTab() {
     tabs_[0] = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     timerListGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
-    auto* newButton = new Fl_Button(16, 68, 428, 38, "+  New Timer");
-    styleButton(newButton, kAccent);
-    newButton->callback(newTimerCallback, this);
+    timerCount_ = addLabel(18, 68, 272, 38, "NO ACTIVE TIMERS", 10, kMuted, kInterfaceBoldFont);
+    newTimerButton_ = new Fl_Button(310, 68, 134, 38, "+  New timer");
+    styleButton(newTimerButton_);
+    newTimerButton_->callback(newTimerCallback, this);
     timerScroll_ = new Fl_Scroll(8, 116, 444, 430);
     timerScroll_->box(FL_NO_BOX);
+    timerScroll_->color(kBackground);
     timerScroll_->type(Fl_Scroll::VERTICAL_ALWAYS);
     timerScroll_->end();
     timerListGroup_->end();
@@ -654,7 +766,7 @@ void App::buildTimerTab() {
     timerEditorGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     timerEditorGroup_->hide();
     addPanel(12, 62, 436, 116);
-    addLabel(24, 68, 410, 16, "TIMER DETAILS", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 68, 410, 16, "TIMER DETAILS", 10, kMuted, kInterfaceBoldFont);
     addLabel(24, 88, 54, 28, "Name", 11, kText);
     timerName_ = new Fl_Input(82, 86, 352, 30);
     timerHours_ = new TimeSpinner(24, 142, 122, 30);
@@ -668,7 +780,7 @@ void App::buildTimerTab() {
     addLabel(312, 124, 122, 17, "Seconds", 9, kMuted);
 
     addPanel(12, 186, 436, 82);
-    addLabel(24, 192, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 192, 410, 16, "NOTIFICATION SOUND", 10, kMuted, kInterfaceBoldFont);
     timerSound_ = new Fl_Input(24, 210, 282, 28);
     auto* browseSound = new Fl_Button(314, 210, 56, 28, "...");
     auto* previewSound = new Fl_Button(378, 210, 56, 28, "Play");
@@ -683,7 +795,7 @@ void App::buildTimerTab() {
     defaultSound->callback(defaultTimerSoundCallback, this);
     noSound->callback(noTimerSoundCallback, this);
     addPanel(12, 276, 436, 224);
-    addLabel(24, 282, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 282, 410, 16, "COMPLETION ACTION", 10, kMuted, kInterfaceBoldFont);
     timerCommandEnabled_ = new Fl_Check_Button(24, 300, 260, 26, "Run command on completion");
     timerCommandEnabled_->color(kPanel);
     timerCommandEnabled_->callback(commandToggleCallback, this);
@@ -722,11 +834,13 @@ void App::buildAlarmTab() {
     tabs_[1] = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     tabs_[1]->hide();
     alarmListGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
-    auto* newButton = new Fl_Button(16, 68, 428, 38, "+  New Alarm");
-    styleButton(newButton, kAccent);
-    newButton->callback(newAlarmCallback, this);
+    alarmCount_ = addLabel(18, 68, 272, 38, "NO ENABLED ALARMS", 10, kMuted, kInterfaceBoldFont);
+    newAlarmButton_ = new Fl_Button(310, 68, 134, 38, "+  New alarm");
+    styleButton(newAlarmButton_);
+    newAlarmButton_->callback(newAlarmCallback, this);
     alarmScroll_ = new Fl_Scroll(8, 116, 444, 430);
     alarmScroll_->box(FL_NO_BOX);
+    alarmScroll_->color(kBackground);
     alarmScroll_->type(Fl_Scroll::VERTICAL_ALWAYS);
     alarmScroll_->end();
     alarmListGroup_->end();
@@ -734,7 +848,7 @@ void App::buildAlarmTab() {
     alarmEditorGroup_ = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     alarmEditorGroup_->hide();
     addPanel(12, 62, 436, 116);
-    addLabel(24, 68, 410, 16, "ALARM DETAILS", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 68, 410, 16, "ALARM DETAILS", 10, kMuted, kInterfaceBoldFont);
     addLabel(24, 88, 54, 28, "Name", 11, kText);
     alarmName_ = new Fl_Input(82, 86, 352, 30);
     alarmHours_ = new TimeSpinner(24, 142, 122, 30);
@@ -748,7 +862,7 @@ void App::buildAlarmTab() {
     addLabel(312, 124, 122, 17, "Seconds", 9, kMuted);
 
     addPanel(12, 186, 436, 88);
-    addLabel(24, 192, 410, 16, "SCHEDULE", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 192, 410, 16, "SCHEDULE", 10, kMuted, kInterfaceBoldFont);
     alarmMode_ = new Fl_Choice(24, 210, 410, 28);
     alarmMode_->add("Next occurrence|Specific date|Selected weekdays");
     alarmMode_->value(0);
@@ -771,7 +885,7 @@ void App::buildAlarmTab() {
     alarmWeekdayFields_->end();
 
     addPanel(12, 282, 436, 82);
-    addLabel(24, 288, 410, 16, "NOTIFICATION SOUND", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 288, 410, 16, "NOTIFICATION SOUND", 10, kMuted, kInterfaceBoldFont);
     alarmSound_ = new Fl_Input(24, 306, 282, 28);
     auto* browseSound = new Fl_Button(314, 306, 56, 28, "...");
     auto* previewSound = new Fl_Button(378, 306, 56, 28, "Play");
@@ -786,7 +900,7 @@ void App::buildAlarmTab() {
     defaultSound->callback(defaultAlarmSoundCallback, this);
     noSound->callback(noAlarmSoundCallback, this);
     addPanel(12, 372, 436, 144);
-    addLabel(24, 378, 410, 16, "COMPLETION ACTION", 10, kMuted, FL_HELVETICA_BOLD);
+    addLabel(24, 378, 410, 16, "COMPLETION ACTION", 10, kMuted, kInterfaceBoldFont);
     alarmCommandEnabled_ = new Fl_Check_Button(24, 396, 260, 24, "Run command on completion");
     alarmCommandEnabled_->color(kPanel);
     alarmCommandEnabled_->callback(commandToggleCallback, this);
@@ -824,23 +938,31 @@ void App::buildAlarmTab() {
 void App::buildStopwatchTab() {
     tabs_[2] = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     tabs_[2]->hide();
-    stopwatchDisplay_ = addLabel(16, 82, 428, 70, "00:00:00.00", 34, kText, FL_COURIER_BOLD);
-    stopwatchDisplay_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
-    stopwatchStartPause_ = new Fl_Button(16, 172, 132, 42, "Start");
-    auto* lap = new Fl_Button(164, 172, 132, 42, "Lap");
-    auto* reset = new Fl_Button(312, 172, 132, 42, "Reset");
+    stopwatchState_ = addLabel(16, 70, 428, 24, "\xE2\x96\xA0  READY", 10, kCompleted, kInterfaceBoldFont);
+    stopwatchState_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+    stopwatchDisplay_ = addLabel(48, 96, 280, 70, "00:00:00", 52, kText, kDisplayFont);
+    stopwatchDisplay_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+    stopwatchCentiseconds_ = addLabel(328, 112, 84, 50, ".00", 28, kMuted, kDisplayFont);
+    stopwatchCentiseconds_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    stopwatchRail_ = new Fl_Box(116, 171, 228, 4);
+    stopwatchRail_->box(FL_FLAT_BOX);
+    stopwatchRail_->color(kCompleted);
+    stopwatchStartPause_ = new Fl_Button(16, 192, 132, 42, "Start");
+    auto* lap = new Fl_Button(164, 192, 132, 42, "Lap");
+    auto* reset = new Fl_Button(312, 192, 132, 42, "Reset");
     styleButton(stopwatchStartPause_, kAccent);
     styleButton(lap);
     styleButton(reset, kDanger);
     stopwatchStartPause_->callback(stopwatchStartCallback, this);
     lap->callback(stopwatchLapCallback, this);
     reset->callback(stopwatchResetCallback, this);
-    addLabel(16, 232, 428, 24, "Laps", 13, kMuted, FL_HELVETICA_BOLD);
-    lapList_ = new Fl_Browser(16, 260, 428, 276);
+    addLabel(16, 250, 428, 24, "LAPS", 10, kMuted, kInterfaceBoldFont);
+    addRule(16, 276, 428);
+    lapList_ = new Fl_Browser(16, 284, 428, 250);
     lapList_->box(FL_FLAT_BOX);
-    lapList_->color(kPanel);
+    lapList_->color(kBackground);
     lapList_->textcolor(kText);
-    lapList_->textfont(FL_COURIER);
+    lapList_->textfont(kDisplayFont);
     lapList_->textsize(12);
     tabs_[2]->end();
 }
@@ -848,26 +970,33 @@ void App::buildStopwatchTab() {
 void App::buildSettingsTab() {
     tabs_[3] = new Fl_Group(0, kHeaderHeight, kWindowWidth, kContentBottom - kHeaderHeight);
     tabs_[3]->hide();
+    addLabel(20, 64, 420, 18, "STARTUP", 10, kMuted, kInterfaceBoldFont);
     autoStart_ = new Fl_Check_Button(20, 82, 300, 30, "Launch at Windows startup");
     autoStart_->color(kBackground);
     autoStart_->callback(autoStartCallback, this);
-    addLabel(20, 130, 420, 22, "Global volume", 12, kMuted, FL_HELVETICA_BOLD);
-    volumeSlider_ = new Fl_Value_Slider(20, 156, 420, 30);
+    addRule(20, 122, 420);
+    addLabel(20, 136, 420, 18, "SOUND", 10, kMuted, kInterfaceBoldFont);
+    addLabel(20, 160, 420, 22, "Global volume", 12, kText, kInterfaceFont);
+    volumeSlider_ = new Fl_Value_Slider(20, 186, 420, 30);
     volumeSlider_->type(FL_HOR_NICE_SLIDER);
     volumeSlider_->range(0, 100);
     volumeSlider_->step(1);
     volumeSlider_->callback(volumeCallback, this);
-    addLabel(20, 208, 420, 22, "Default sound for new items", 12, kMuted, FL_HELVETICA_BOLD);
-    defaultSoundInput_ = new Fl_Input(20, 236, 356, 30);
+    addLabel(20, 226, 420, 22, "Default sound for new items", 12, kText, kInterfaceFont);
+    defaultSoundInput_ = new Fl_Input(20, 254, 356, 30);
     defaultSoundInput_->readonly(1);
-    auto* browse = new Fl_Button(384, 236, 56, 30, "...");
+    auto* browse = new Fl_Button(384, 254, 56, 30, "...");
     styleButton(browse);
     browse->callback(browseDefaultSoundCallback, this);
-    auto* noDefaultSound = new Fl_Button(320, 274, 120, 28, "No sound");
+    auto* noDefaultSound = new Fl_Button(320, 292, 120, 28, "No sound");
     styleButton(noDefaultSound);
     noDefaultSound->callback(noDefaultSoundCallback, this);
-    auto* reset = new Fl_Button(20, 350, 420, 42, "Reset saved alarms and timers");
-    auto* exit = new Fl_Button(20, 474, 420, 42, "Exit TimerTool");
+    addRule(20, 340, 420);
+    addLabel(20, 352, 420, 18, "SAVED DATA", 10, kMuted, kInterfaceBoldFont);
+    auto* reset = new Fl_Button(20, 378, 420, 38, "Reset saved alarms and timers");
+    addRule(20, 448, 420);
+    addLabel(20, 460, 420, 18, "APPLICATION", 10, kMuted, kInterfaceBoldFont);
+    auto* exit = new Fl_Button(20, 486, 420, 38, "Exit TimerTool");
     styleButton(reset, kDanger);
     styleButton(exit);
     reset->callback(resetDataCallback, this);
@@ -878,16 +1007,39 @@ void App::buildSettingsTab() {
 void App::buildCompletionWindow() {
     completionWindow_ = new Fl_Double_Window(400, 220);
     completionWindow_->border(0);
-    completionWindow_->color(kBackground);
+    completionWindow_->color(kCompletionBackground);
     completionWindow_->callback(dismissCallback, this);
-    completionType_ = addLabel(22, 18, 356, 24, "TIMER COMPLETE", 13, kAccent, FL_HELVETICA_BOLD);
-    completionName_ = addLabel(22, 50, 356, 44, "Timer", 22, kText, FL_HELVETICA_BOLD);
-    completionQueue_ = addLabel(22, 98, 356, 22, "", 11, kMuted);
-    completionError_ = addLabel(22, 122, 356, 30, "", 10, kDanger);
+    auto* topSignal = new Fl_Box(0, 0, 400, 5);
+    topSignal->box(FL_FLAT_BOX);
+    topSignal->color(kCompletionSignal);
+    auto* bottomSignal = new Fl_Box(0, 215, 400, 5);
+    bottomSignal->box(FL_FLAT_BOX);
+    bottomSignal->color(kCompletionSignal);
+    completionType_ = addLabel(20, 12, 176, 20, "TIMER", 10, kCompletionMuted, kInterfaceBoldFont);
+    completionQueue_ = addLabel(204, 12, 176, 20, "", 10, kCompletionMuted, kInterfaceFont);
+    completionQueue_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+    completionHeadline_ = addLabel(20, 35, 360, 43, "TIME'S UP", 34, kCompletionText, kDisplayBoldFont);
+    completionHeadline_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+    completionName_ = addLabel(20, 78, 360, 30, "Timer", 16, kCompletionText, kInterfaceBoldFont);
+    completionName_->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    completionErrorBand_ = new Fl_Box(16, 116, 368, 30);
+    completionErrorBand_->box(FL_FLAT_BOX);
+    completionErrorBand_->color(kWarningBackground);
+    completionError_ = addLabel(26, 116, 348, 30, "", 10, kDanger, kInterfaceBoldFont);
+    completionErrorBand_->hide();
+    completionError_->hide();
     auto* silenceButton = new Fl_Button(22, 164, 166, 38, "Silence");
     auto* dismissButton = new Fl_Button(212, 164, 166, 38, "Dismiss");
-    styleButton(silenceButton);
-    styleButton(dismissButton, kAccent);
+    silenceButton->box(FL_BORDER_BOX);
+    silenceButton->color(kCompletionBackground);
+    silenceButton->selection_color(fl_lighter(kCompletionBackground));
+    silenceButton->labelcolor(kCompletionText);
+    silenceButton->labelfont(kInterfaceFont);
+    dismissButton->box(FL_BORDER_BOX);
+    dismissButton->color(kCompletionText);
+    dismissButton->selection_color(kCompletionSignal);
+    dismissButton->labelcolor(kCompletionBackground);
+    dismissButton->labelfont(kInterfaceBoldFont);
     silenceButton->callback(silenceCallback, this);
     dismissButton->callback(dismissCallback, this);
     completionWindow_->end();
@@ -908,10 +1060,14 @@ void App::selectTab(int index) {
     for (int current = 0; current < 4; ++current) {
         if (current == index) {
             tabs_[current]->show();
-            navigationButtons_[current]->color(kAccent);
+            navigationButtons_[current]->color(kBackground);
+            navigationButtons_[current]->labelfont(kInterfaceBoldFont);
+            navigationIndicators_[current]->show();
         } else {
             tabs_[current]->hide();
             navigationButtons_[current]->color(kPanel);
+            navigationButtons_[current]->labelfont(kInterfaceFont);
+            navigationIndicators_[current]->hide();
         }
     }
     activeTab_ = index;
@@ -995,50 +1151,131 @@ void App::rebuildTimerList() {
         return left->creationOrder < right->creationOrder;
     });
 
-    int y = 120;
     if (sorted.empty()) {
-        addLabel(28, y + 40, 390, 70, "No timers yet. Create one to start a countdown.", 13, kMuted);
-        y += 130;
+        timerCount_->hide();
+        newTimerButton_->resize(16, 68, 428, 38);
+        styleButton(newTimerButton_, kAccent);
+    } else {
+        timerCount_->show();
+        const auto activeLabel = std::to_string(activeCount) +
+                                 (activeCount == 1 ? " ACTIVE TIMER" : " ACTIVE TIMERS");
+        timerCount_->copy_label(activeLabel.c_str());
+        timerCount_->labelcolor(activeCount > 0 ? kAccent : kMuted);
+        newTimerButton_->resize(310, 68, 134, 38);
+        styleButton(newTimerButton_);
     }
-    for (const auto* timer : sorted) {
-        auto* card = new Fl_Box(16, y, 410, 122);
-        card->box(FL_FLAT_BOX);
-        card->color(kPanel);
-        addLabel(30, y + 10, 240, 22, timer->name, 14, kText, FL_HELVETICA_BOLD);
-        auto* remainingTime = addLabel(30, y + 36, 230, 34, formatDuration(timerRemainingSeconds(*timer, now)),
-                                       24, kText, FL_COURIER_BOLD);
-        auto* progress = new Fl_Progress(30, y + 67, 180, 5);
-        progress->minimum(0);
-        progress->maximum(static_cast<float>(std::max<std::int64_t>(1, timer->durationSeconds)));
-        progress->value(static_cast<float>(timer->durationSeconds - timerRemainingSeconds(*timer, now)));
-        progress->color(kPanelHover);
-        progress->selection_color(kAccent);
+
+    int y = 122;
+    if (sorted.empty()) {
+        auto* emptyTitle = addLabel(28, y + 54, 390, 30, "Nothing is counting down", 18, kText, kDisplayFont);
+        emptyTitle->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+        auto* emptyHint = addLabel(48, y + 88, 350, 42,
+                                   "Create a timer and its remaining time will stay readable here at a glance.",
+                                   12, kMuted);
+        emptyHint->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+        y += 170;
+    }
+    for (std::size_t timerIndex = 0; timerIndex < sorted.size(); ++timerIndex) {
+        const auto* timer = sorted[timerIndex];
+        const auto remainingSeconds = timerRemainingSeconds(*timer, now);
+        const bool isLead = timerIndex == 0 && timer->state != TimerState::completed;
+        const bool isMissingSound = !timer->soundPath.empty() && !std::filesystem::is_regular_file(timer->soundPath);
+        const bool isMissingCommand = timer->command.isEnabled &&
+                                      !std::filesystem::is_regular_file(
+                                          expandEnvironment(utf8ToWide(timer->command.target)));
+        std::string warning;
+        if (isMissingSound) {
+            warning = "Missing sound";
+        }
+        if (isMissingCommand) {
+            if (!warning.empty()) {
+                warning += "  \xC2\xB7  ";
+            }
+            warning += "Missing command";
+        }
+        if (!timer->commandError.empty()) {
+            if (!warning.empty()) {
+                warning += "  \xC2\xB7  ";
+            }
+            warning += timer->commandError;
+        }
+        const bool hasWarning = !warning.empty();
+        const int baseHeight = timer->state == TimerState::completed ? 104 : isLead ? 144 : 126;
+        const int rowHeight = baseHeight + (hasWarning ? 24 : 0);
+
+        auto* row = new Fl_Box(16, y, 410, rowHeight);
+        row->box(FL_FLAT_BOX);
+        row->color(isLead ? kPanel : kBackground);
+        auto* stateRail = new Fl_Box(16, y, 5, rowHeight - 1);
+        stateRail->box(FL_FLAT_BOX);
+        const Fl_Color stateColor = timer->state == TimerState::running
+                                        ? kAccent
+                                        : timer->state == TimerState::paused ? kPaused : kCompleted;
+        stateRail->color(stateColor);
+        addRule(16, y + rowHeight - 1, 410);
+        if (hasWarning) {
+            auto* warningRail = new Fl_Box(422, y, 4, rowHeight - 1);
+            warningRail->box(FL_FLAT_BOX);
+            warningRail->color(kDanger);
+        }
+
+        auto* nameLabel = addLabel(34, y + 8, 204, 22, timer->name, isLead ? 15 : 13, kText,
+                                   kInterfaceBoldFont);
+        nameLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        nameLabel->copy_tooltip(timer->name.c_str());
+        const std::string state = timer->state == TimerState::running
+                                      ? "\xE2\x96\xB6  RUNNING"
+                                      : timer->state == TimerState::paused ? "\xE2\x85\xA1  PAUSED"
+                                                                            : "\xE2\x96\xA0  DONE";
+        auto* stateLabel = addLabel(244, y + 8, 164, 20, state, 10, stateColor, kInterfaceBoldFont);
+        stateLabel->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+
+        const int timeSize = timer->state == TimerState::completed ? 30 : isLead ? 50 : 38;
+        const int timeHeight = timer->state == TimerState::completed ? 36 : isLead ? 54 : 42;
+        auto* remainingTime = addLabel(34, y + 31, 250, timeHeight, formatDuration(remainingSeconds),
+                                       timeSize, timer->state == TimerState::completed ? kCompleted : kText,
+                                       remainingSeconds <= 10 && timer->state == TimerState::running
+                                           ? kDisplayBoldFont
+                                           : kDisplayFont);
+        const int railY = timer->state == TimerState::completed ? y + 67 : isLead ? y + 86 : y + 74;
+        auto* progress = new CountdownRail(34, railY, 214, 10, timer->durationSeconds, remainingSeconds, timer->state);
         timerCardViews_.push_back({timer->id, remainingTime, progress});
-        const std::string state = timer->state == TimerState::running ? "Running" :
-                                  timer->state == TimerState::paused ? "Paused" : "Completed";
-        addLabel(278, y + 12, 130, 18, state, 11, timer->state == TimerState::running ? kAccent : kMuted);
+
         std::string details = "Set for " + formatDuration(timer->durationSeconds);
-        if (!timer->soundPath.empty()) details += "  |  Sound";
-        if (timer->command.isEnabled) details += "  |  Command";
-        if (!timer->soundPath.empty() && !std::filesystem::is_regular_file(timer->soundPath)) details += "  |  Missing sound";
-        if (timer->command.isEnabled && !std::filesystem::is_regular_file(expandEnvironment(utf8ToWide(timer->command.target))))
-            details += "  |  Missing command";
-        addLabel(30, y + 72, 370, 18, details, 10, kMuted);
-        if (!timer->commandError.empty()) addLabel(30, y + 91, 370, 16, timer->commandError, 9, kDanger);
+        if (!timer->soundPath.empty()) {
+            details += "  \xC2\xB7  sound";
+        }
+        if (timer->command.isEnabled) {
+            details += "  \xC2\xB7  command";
+        }
+        if (hasWarning) {
+            auto* warningBand = new Fl_Box(28, y + rowHeight - 58, 380, 22);
+            warningBand->box(FL_FLAT_BOX);
+            warningBand->color(kWarningBackground);
+            addLabel(36, y + rowHeight - 58, 364, 22, "\xE2\x96\xB2 !  " + warning, 9, kDanger,
+                     kInterfaceBoldFont);
+        } else {
+            addLabel(34, y + rowHeight - 34, 180, 28, details, 9, kMuted);
+        }
 
         constexpr std::array<std::pair<ActionKind, const char*>, 4> actions{{
             {ActionKind::pauseTimer, "Pause"}, {ActionKind::restartTimer, "Restart"},
             {ActionKind::editTimer, "Edit"}, {ActionKind::deleteTimer, "Delete"}}};
         for (int index = 0; index < 4; ++index) {
-            auto* button = new Fl_Button(224 + index * 47, y + 82, 44, 28,
-                                         index == 0 && timer->state == TimerState::paused ? "Resume" : actions[index].second);
-            styleButton(button, actions[index].first == ActionKind::deleteTimer ? kDanger : kPanelHover);
+            const char* label = actions[index].second;
+            if (index == 0 && timer->state == TimerState::paused) {
+                label = "Resume";
+            } else if (index == 0 && timer->state == TimerState::completed) {
+                label = "Start";
+            }
+            auto* button = new Fl_Button(220 + index * 47, y + rowHeight - 34, 44, 28, label);
+            styleButton(button, actions[index].first == ActionKind::deleteTimer ? kDanger : kPanel);
             button->labelsize(9);
             auto context = std::make_unique<ItemAction>(ItemAction{this, actions[index].first, timer->id});
             button->callback(itemActionCallback, context.get());
             timerActions_.push_back(std::move(context));
         }
-        y += 134;
+        y += rowHeight + 8;
     }
     auto* extent = new Fl_Box(16, y, 410, 1);
     extent->box(FL_NO_BOX);
@@ -1067,47 +1304,114 @@ void App::rebuildAlarmList() {
         return left->creationOrder < right->creationOrder;
     });
 
-    int y = 120;
     if (sorted.empty()) {
-        addLabel(28, y + 40, 390, 70, "No alarms yet. Create one for a wall-clock reminder.", 13, kMuted);
-        y += 130;
+        alarmCount_->hide();
+        newAlarmButton_->resize(16, 68, 428, 38);
+        styleButton(newAlarmButton_, kAccent);
+    } else {
+        alarmCount_->show();
+        const auto activeLabel = std::to_string(activeCount) +
+                                 (activeCount == 1 ? " ENABLED ALARM" : " ENABLED ALARMS");
+        alarmCount_->copy_label(activeLabel.c_str());
+        alarmCount_->labelcolor(activeCount > 0 ? kAccent : kMuted);
+        newAlarmButton_->resize(310, 68, 134, 38);
+        styleButton(newAlarmButton_);
     }
-    for (const auto* alarm : sorted) {
-        auto* card = new Fl_Box(16, y, 410, 122);
-        card->box(FL_FLAT_BOX);
-        card->color(kPanel);
-        addLabel(30, y + 10, 250, 22, alarm->name, 14, kText, FL_HELVETICA_BOLD);
+
+    int y = 122;
+    if (sorted.empty()) {
+        auto* emptyTitle = addLabel(28, y + 54, 390, 30, "No alarms are set", 18, kText, kDisplayFont);
+        emptyTitle->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
+        auto* emptyHint = addLabel(48, y + 88, 350, 42,
+                                   "Create an alarm and the next wall-clock event will be shown here.", 12, kMuted);
+        emptyHint->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+        y += 170;
+    }
+    for (std::size_t alarmIndex = 0; alarmIndex < sorted.size(); ++alarmIndex) {
+        const auto* alarm = sorted[alarmIndex];
+        const bool isLead = alarmIndex == 0 && alarm->isEnabled;
+        const bool isMissingSound = !alarm->soundPath.empty() && !std::filesystem::is_regular_file(alarm->soundPath);
+        const bool isMissingCommand = alarm->command.isEnabled &&
+                                      !std::filesystem::is_regular_file(
+                                          expandEnvironment(utf8ToWide(alarm->command.target)));
+        std::string warning;
+        if (isMissingSound) {
+            warning = "Missing sound";
+        }
+        if (isMissingCommand) {
+            if (!warning.empty()) {
+                warning += "  \xC2\xB7  ";
+            }
+            warning += "Missing command";
+        }
+        if (!alarm->commandError.empty()) {
+            if (!warning.empty()) {
+                warning += "  \xC2\xB7  ";
+            }
+            warning += alarm->commandError;
+        }
+        const bool hasWarning = !warning.empty();
+        const int baseHeight = !alarm->isEnabled ? 104 : isLead ? 140 : 122;
+        const int rowHeight = baseHeight + (hasWarning ? 24 : 0);
+
+        auto* row = new Fl_Box(16, y, 410, rowHeight);
+        row->box(FL_FLAT_BOX);
+        row->color(isLead ? kPanel : kBackground);
+        auto* stateRail = new Fl_Box(16, y, 5, rowHeight - 1);
+        stateRail->box(FL_FLAT_BOX);
+        stateRail->color(alarm->isEnabled ? kAccent : kCompleted);
+        addRule(16, y + rowHeight - 1, 410);
+        if (hasWarning) {
+            auto* warningRail = new Fl_Box(422, y, 4, rowHeight - 1);
+            warningRail->box(FL_FLAT_BOX);
+            warningRail->color(kDanger);
+        }
+
+        auto* nameLabel = addLabel(34, y + 8, 210, 22, alarm->name, isLead ? 15 : 13, kText,
+                                   kInterfaceBoldFont);
+        nameLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        nameLabel->copy_tooltip(alarm->name.c_str());
+        auto* stateLabel = addLabel(248, y + 8, 160, 20,
+                                    alarm->isEnabled ? "\xE2\x97\x8F  ENABLED" : "\xE2\x97\x8B  OFF", 10,
+                                    alarm->isEnabled ? kAccent : kCompleted, kInterfaceBoldFont);
+        stateLabel->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+
         std::ostringstream time;
         time << std::setfill('0') << std::setw(2) << alarm->hour << ':' << std::setw(2) << alarm->minute << ':'
              << std::setw(2) << alarm->second;
-        addLabel(30, y + 34, 180, 30, time.str(), 22, kText, FL_COURIER_BOLD);
-        addLabel(220, y + 12, 185, 18, alarm->isEnabled ? "Enabled" : "Disabled", 11,
-                 alarm->isEnabled ? kAccent : kMuted);
+        addLabel(34, y + 31, 210, isLead ? 54 : 42, time.str(), isLead ? 48 : alarm->isEnabled ? 38 : 32,
+                 alarm->isEnabled ? kText : kCompleted, kDisplayFont);
+
         std::string nextText = alarm->isEnabled ? formatLocalDateTime(alarm->nextOccurrence) : "Not scheduled";
         if (alarm->isEnabled) {
             const auto minutesUntil = std::max<EpochMillis>(0, alarm->nextOccurrence - currentEpochMillis()) / 60'000;
-            nextText += "  (in " + std::to_string(minutesUntil) + "m)";
+            nextText += "\nin " + std::to_string(minutesUntil) + " min";
         }
-        auto* nextOccurrence = addLabel(220, y + 34, 185, 30, nextText, 9, kMuted);
+        auto* nextOccurrence = addLabel(252, y + 34, 150, isLead ? 48 : 38, nextText, 9, kMuted);
+        nextOccurrence->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
         alarmCardViews_.push_back({alarm->id, nextOccurrence});
-        std::string alarmDetails = alarmRecurrenceSummary(*alarm);
-        if (!alarm->soundPath.empty() && !std::filesystem::is_regular_file(alarm->soundPath)) alarmDetails += "  |  Missing sound";
-        if (alarm->command.isEnabled && !std::filesystem::is_regular_file(expandEnvironment(utf8ToWide(alarm->command.target))))
-            alarmDetails += "  |  Missing command";
-        addLabel(30, y + 70, 360, 18, alarmDetails, 10, kMuted);
-        if (!alarm->commandError.empty()) addLabel(30, y + 91, 180, 16, alarm->commandError, 9, kDanger);
+
+        if (hasWarning) {
+            auto* warningBand = new Fl_Box(28, y + rowHeight - 58, 380, 22);
+            warningBand->box(FL_FLAT_BOX);
+            warningBand->color(kWarningBackground);
+            addLabel(36, y + rowHeight - 58, 364, 22, "\xE2\x96\xB2 !  " + warning, 9, kDanger,
+                     kInterfaceBoldFont);
+        } else {
+            addLabel(34, y + rowHeight - 34, 210, 28, alarmRecurrenceSummary(*alarm), 9, kMuted);
+        }
 
         constexpr std::array<std::pair<ActionKind, const char*>, 3> actions{{
             {ActionKind::toggleAlarm, "Toggle"}, {ActionKind::editAlarm, "Edit"}, {ActionKind::deleteAlarm, "Delete"}}};
         for (int index = 0; index < 3; ++index) {
-            auto* button = new Fl_Button(256 + index * 49, y + 82, 46, 28, actions[index].second);
-            styleButton(button, actions[index].first == ActionKind::deleteAlarm ? kDanger : kPanelHover);
+            auto* button = new Fl_Button(254 + index * 51, y + rowHeight - 34, 48, 28, actions[index].second);
+            styleButton(button, actions[index].first == ActionKind::deleteAlarm ? kDanger : kPanel);
             button->labelsize(9);
             auto context = std::make_unique<ItemAction>(ItemAction{this, actions[index].first, alarm->id});
             button->callback(itemActionCallback, context.get());
             alarmActions_.push_back(std::move(context));
         }
-        y += 134;
+        y += rowHeight + 8;
     }
     auto* extent = new Fl_Box(16, y, 410, 1);
     extent->box(FL_NO_BOX);
@@ -1126,7 +1430,10 @@ void App::updateListCountdowns(EpochMillis now) {
         }
         const auto remaining = timerRemainingSeconds(*timer, now);
         view.remainingTime->copy_label(formatDuration(remaining).c_str());
-        view.progress->value(static_cast<float>(timer->durationSeconds - remaining));
+        view.remainingTime->labelfont(remaining <= 10 && timer->state == TimerState::running
+                                          ? kDisplayBoldFont
+                                          : kDisplayFont);
+        view.progress->update(remaining, timer->state);
     }
 
     for (const auto& view : alarmCardViews_) {
@@ -1139,7 +1446,7 @@ void App::updateListCountdowns(EpochMillis now) {
         std::string text = alarm->isEnabled ? formatLocalDateTime(alarm->nextOccurrence) : "Not scheduled";
         if (alarm->isEnabled) {
             const auto minutesUntil = std::max<EpochMillis>(0, alarm->nextOccurrence - now) / 60'000;
-            text += "  (in " + std::to_string(minutesUntil) + "m)";
+            text += "\nin " + std::to_string(minutesUntil) + " min";
         }
         view.nextOccurrence->copy_label(text.c_str());
     }
@@ -1554,7 +1861,23 @@ void App::addLap() {
 void App::updateStopwatchDisplay() {
     const auto elapsed = stopwatchElapsed();
     const auto totalHundredths = elapsed.count() / 10;
-    stopwatchDisplay_->copy_label(formatDuration(totalHundredths / 100, true, totalHundredths % 100).c_str());
+    const auto formatted = formatDuration(totalHundredths / 100, true, totalHundredths % 100);
+    stopwatchDisplay_->copy_label(formatted.substr(0, formatted.size() - 3).c_str());
+    stopwatchCentiseconds_->copy_label(formatted.substr(formatted.size() - 3).c_str());
+    if (isStopwatchRunning_) {
+        stopwatchState_->copy_label("\xE2\x96\xB6  RUNNING");
+        stopwatchState_->labelcolor(kAccent);
+        stopwatchRail_->color(kAccent);
+    } else if (elapsed > std::chrono::milliseconds::zero()) {
+        stopwatchState_->copy_label("\xE2\x85\xA1  PAUSED");
+        stopwatchState_->labelcolor(kPaused);
+        stopwatchRail_->color(kPaused);
+    } else {
+        stopwatchState_->copy_label("\xE2\x96\xA0  READY");
+        stopwatchState_->labelcolor(kCompleted);
+        stopwatchRail_->color(kCompleted);
+    }
+    stopwatchRail_->redraw();
 }
 
 void App::changeAutoStart() {
@@ -1715,10 +2038,10 @@ void App::showCurrentCompletion() {
         return;
     }
     const auto& completion = completions_.front();
-    completionType_->copy_label(completion.itemType == ItemType::timer ? "TIMER COMPLETE" : "ALARM");
+    completionType_->copy_label(completion.itemType == ItemType::timer ? "TIMER" : "ALARM");
     completionName_->copy_label(completion.name.c_str());
     completionQueue_->copy_label(completions_.size() > 1
-                                     ? (std::to_string(completions_.size() - 1) + " more notification(s) queued").c_str()
+                                     ? ("+" + std::to_string(completions_.size() - 1) + " queued").c_str()
                                      : "");
     std::string error;
     if (!completion.soundPath.empty() && !std::filesystem::is_regular_file(completion.soundPath)) {
@@ -1740,7 +2063,14 @@ void App::showCurrentCompletion() {
         if (!error.empty()) error += ' ';
         error += commandError;
     }
-    completionError_->copy_label(error.c_str());
+    completionError_->copy_label(error.empty() ? "" : ("\xE2\x96\xB2 !  " + error).c_str());
+    if (error.empty()) {
+        completionErrorBand_->hide();
+        completionError_->hide();
+    } else {
+        completionErrorBand_->show();
+        completionError_->show();
+    }
     if (!completionWindow_->shown()) {
         centerWindow(*completionWindow_, false);
         completionWindow_->show();
@@ -1751,7 +2081,9 @@ void App::showCurrentCompletion() {
                 isCompletionAudioActive_ = true;
                 completionAudioStartedAt_ = std::chrono::steady_clock::now();
             } else {
-                completionError_->copy_label(audio_.lastError().c_str());
+                completionError_->copy_label(("\xE2\x96\xB2 !  " + audio_.lastError()).c_str());
+                completionErrorBand_->show();
+                completionError_->show();
             }
         }
     }
